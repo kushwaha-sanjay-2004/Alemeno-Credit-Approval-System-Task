@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: creditdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+
+  web:
+    build: .
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py collectstatic --noinput && python manage.py runserver 0.0.0.0:8000"]
+    volumes:
+      - ./backend:/app/backend
+      - ./customer_data.xlsx:/app/customer_data.xlsx
+      - ./loan_data.xlsx:/app/loan_data.xlsx
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      - redis
+    environment:
+      - DJANGO_SETTINGS_MODULE=credit_approval_system.settings
+      - DATABASE_HOST=db
+      - DATABASE_NAME=creditdb
+      - DATABASE_USER=postgres
+      - DATABASE_PASSWORD=postgres
+      - CELERY_BROKER=redis://redis:6379/0
+
+  celery:
+    build: .
+    command: ["sh", "-c", "celery -A credit_approval_system worker --loglevel=info"]
+    volumes:
+      - ./backend:/app/backend
+      - ./customer_data.xlsx:/app/customer_data.xlsx
+      - ./loan_data.xlsx:/app/loan_data.xlsx
+    depends_on:
+      - db
+      - redis
+    environment:
+      - DJANGO_SETTINGS_MODULE=credit_approval_system.settings
+      - DATABASE_HOST=db
+      - DATABASE_NAME=creditdb
+      - DATABASE_USER=postgres
+      - DATABASE_PASSWORD=postgres
+      - CELERY_BROKER=redis://redis:6379/0
+
+volumes:
+  pgdata:
